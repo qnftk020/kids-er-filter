@@ -5,10 +5,14 @@
  *
  * Sizes are in face units: 1 = face width, origin between the cheeks, y up,
  * z toward the camera. The forehead top is at about (0, 0.5, 0.45).
+ *
+ * Parts in the main and inner materials are drawn only outside the face mask on screen
+ * (FaceMask sets a stencil test on them), so ears, manes and hoods tuck behind the
+ * face's edge. The trim material has no such test: the Santa hat's brim sits in front.
  */
 import * as THREE from 'three';
 
-export type AccessoryKind = 'none' | 'round' | 'long' | 'pointy' | 'santa';
+export type AccessoryKind = 'none' | 'round' | 'long' | 'pointy' | 'floppy' | 'mane' | 'santa';
 
 export interface AccessoryMaterials {
 	main: THREE.Material;
@@ -109,11 +113,66 @@ export function buildAccessory(kind: AccessoryKind, m: AccessoryMaterials): Acce
 			}));
 			break;
 		}
-		case 'santa': {
+		case 'floppy': {
+			// Puppy ears: hang from the top of the head down past the temples and swing a little.
+			const p = pair((s) => {
+				const ear = new THREE.Group();
+				ear.position.set(s * 0.44, 0.52, -0.2);
+				const flap = new THREE.Mesh(molded(oval(0.14, 0.3), 0.04, 0.03), m.main);
+				flap.position.set(s * 0.1, -0.26, 0);
+				flap.rotation.y = s * 0.35; // turned a little toward the camera
+				ear.add(flap);
+				return ear;
+			});
+			group = p.group;
+			update = (time) => {
+				for (const { ear, s } of p.ears)
+					ear.rotation.z = s * (0.22 + Math.sin(time * 3 + s) * 0.05);
+			};
+			break;
+		}
+		case 'mane': {
+			// Lion: two rings of pointed tufts fanning out from behind the face, plus small round ears.
 			group = new THREE.Group();
-			group.position.set(0, 0.6, -0.05);
-			const brim = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.1, 32, 96), m.trim);
+			const tufts: THREE.Object3D[] = [];
+			for (const [count, r, len, wide, z, mat, turn] of [
+				[20, 0.5, 0.36, 0.3, -0.2, m.inner, 0],
+				[20, 0.46, 0.28, 0.26, -0.1, m.main, 0.5]
+			] as const) {
+				for (let i = 0; i < count; i++) {
+					const a = ((i + turn) / count) * TAU;
+					const tuft = new THREE.Group();
+					// Around the face outline: an ellipse longer toward the chin.
+					tuft.position.set(Math.cos(a) * r * 1.05, Math.sin(a) * r * 1.3 - 0.06, z);
+					tuft.rotation.z = a - Math.PI / 2;
+					const lobe = new THREE.Mesh(molded(pointedEar(wide, len), 0.05, 0.03), mat);
+					lobe.rotation.x = -0.3; // tips lean back
+					tuft.add(lobe);
+					group.add(tuft);
+					tufts.push(tuft);
+				}
+			}
+			for (const s of [-1, 1]) {
+				const ear = new THREE.Group();
+				ear.position.set(s * 0.36, 0.62, -0.15);
+				const inner = new THREE.Mesh(molded(oval(0.06, 0.055), 0.015, 0.012), m.inner);
+				inner.position.z = 0.045;
+				ear.add(new THREE.Mesh(molded(oval(0.11, 0.1), 0.05, 0.03), m.main), inner);
+				group.add(ear);
+			}
+			update = (time) => {
+				tufts.forEach((t, i) => (t.scale.y = 1 + Math.sin(time * 2 + i * 0.7) * 0.04));
+			};
+			break;
+		}
+		case 'santa': {
+			// Sits on the head: the fur brim rings the top of the forehead, tipped down at the front.
+			group = new THREE.Group();
+			group.position.set(0, 0.5, -0.1);
+			group.rotation.x = 0.18;
+			const brim = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.1, 32, 96), m.trim);
 			brim.rotation.x = Math.PI / 2;
+			brim.scale.set(1, 1.15, 1); // the head is deeper than it is wide
 			const profile = [
 				[0.48, 0],
 				[0.45, 0.15],
@@ -145,3 +204,19 @@ export function buildAccessory(kind: AccessoryKind, m: AccessoryMaterials): Acce
 		}
 	};
 }
+
+/**
+ * Hood over the top and sides of the head, in the mask's color, so no hair or forehead
+ * shows between the mask's top edge and the ears. It is a little larger than the
+ * invisible skull and is drawn only outside the face mask (see FaceMask's stencil), so
+ * it fills in around the mask without ever covering it.
+ */
+export function buildCap(material: THREE.Material) {
+	const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32, 0, TAU, 0, 1.45), material);
+	cap.scale.set(0.56, 0.68, 0.62);
+	cap.position.set(0, 0.12, -0.15);
+	return cap;
+}
+
+/** How much higher ears sit when a cap is worn, so they come out of its top. */
+export const CAP_LIFT = 0.07;

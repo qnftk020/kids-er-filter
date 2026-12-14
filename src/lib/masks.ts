@@ -26,8 +26,12 @@ export interface MaskPreset {
 	label: string;
 	/** Ears or hat worn with this mask when the panel's 귀/모자 is set to 자동. */
 	accessory: AccessoryKind;
-	/** Colors for the ears/hat of a painted mask. The metal mask uses its own material. */
-	palette?: { main: string; inner: string; trim: string };
+	/**
+	 * Colors for the ears/hat of a painted mask (the metal mask uses its own material).
+	 * cap: color of a hood over the top of the head, so no hair shows above the mask;
+	 * the outer color of the mask's base gradient, so the two meet without a seam.
+	 */
+	palette?: { main: string; inner: string; trim: string; cap?: string };
 	/** Glowing eyes: shape and color (the panel can override the color). */
 	eyes: { shape: EyeShape; color: string };
 	/** Color of the molded rim around the mouth opening (painted masks). */
@@ -204,7 +208,7 @@ export const MASKS: MaskPreset[] = [
 		id: 'bear',
 		label: '곰돌이',
 		accessory: 'round',
-		palette: { main: '#9a6538', inner: '#efd5b2', trim: '#efd5b2' },
+		palette: { main: '#9a6538', inner: '#efd5b2', trim: '#efd5b2', cap: '#84502b' },
 		eyes: { shape: 'round', color: '#ffc864' },
 		mouthRim: '#4a2a15',
 		paint(ctx) {
@@ -227,7 +231,7 @@ export const MASKS: MaskPreset[] = [
 		id: 'panda',
 		label: '판다',
 		accessory: 'round',
-		palette: { main: '#1f1f1f', inner: '#3a3a3a', trim: '#ffffff' },
+		palette: { main: '#1f1f1f', inner: '#3a3a3a', trim: '#ffffff', cap: '#e3ded4' },
 		eyes: { shape: 'round', color: '#7fe0ff' },
 		mouthRim: '#1f1f1f',
 		paint(ctx) {
@@ -245,7 +249,7 @@ export const MASKS: MaskPreset[] = [
 		id: 'tiger',
 		label: '호랑이',
 		accessory: 'round',
-		palette: { main: '#ef8a2b', inner: '#fff6ea', trim: '#1b1b1b' },
+		palette: { main: '#ef8a2b', inner: '#fff6ea', trim: '#1b1b1b', cap: '#df6a17' },
 		eyes: { shape: 'almond', color: '#c8ff5a' },
 		mouthRim: '#1b1b1b',
 		paint(ctx) {
@@ -293,7 +297,7 @@ export const MASKS: MaskPreset[] = [
 		id: 'bunny',
 		label: '토끼',
 		accessory: 'long',
-		palette: { main: '#fffafa', inner: '#ffb3c6', trim: '#ffffff' },
+		palette: { main: '#fffafa', inner: '#ffb3c6', trim: '#ffffff', cap: '#f1e2e6' },
 		eyes: { shape: 'round', color: '#ff8fc0' },
 		mouthRim: '#e07a98',
 		paint(ctx) {
@@ -307,8 +311,8 @@ export const MASKS: MaskPreset[] = [
 	{
 		id: 'lion',
 		label: '사자',
-		accessory: 'round',
-		palette: { main: '#d98a2b', inner: '#fde8c2', trim: '#fde8c2' },
+		accessory: 'mane',
+		palette: { main: '#d98a2b', inner: '#a8561a', trim: '#fde8c2', cap: '#c4691b' },
 		eyes: { shape: 'almond', color: '#ffd23f' },
 		mouthRim: '#5b3420',
 		paint(ctx) {
@@ -352,6 +356,88 @@ export const MASKS: MaskPreset[] = [
 			ctx.closePath();
 			ctx.fill();
 			ctx.stroke();
+		}
+	},
+	{
+		id: 'puppy',
+		label: '강아지',
+		accessory: 'floppy',
+		palette: { main: '#7a4a26', inner: '#5e361a', trim: '#fbf0e0', cap: '#c98d55' },
+		eyes: { shape: 'round', color: '#7cf0d0' },
+		mouthRim: '#5e361a',
+		paint(ctx) {
+			base(ctx, '#e6b77f', '#c98d55');
+			fur(ctx, 'rgba(110, 60, 20, 0.12)', 'rgba(255, 235, 200, 0.14)');
+			// A brown patch over one eye
+			const r = center(EYE_R);
+			ctx.fillStyle = '#8a5530';
+			ctx.beginPath();
+			ctx.moveTo(r.x - 70, r.y - 110);
+			ctx.bezierCurveTo(r.x + 80, r.y - 160, r.x + 190, r.y - 40, r.x + 150, r.y + 60);
+			ctx.bezierCurveTo(r.x + 110, r.y + 140, r.x - 40, r.y + 130, r.x - 90, r.y + 40);
+			ctx.bezierCurveTo(r.x - 120, r.y - 20, r.x - 110, r.y - 80, r.x - 70, r.y - 110);
+			ctx.fill();
+			// Cream muzzle and eyebrow spots
+			const n = uv(LM.noseTip);
+			glow(ctx, n.x, n.y + 100, 230, '251, 240, 224', 1);
+			ellipse(ctx, n.x, n.y + 100, 195, 150, '#fbf0e0');
+			for (const b of [uv(LM.browL), uv(LM.browR)]) ellipse(ctx, b.x, b.y - 5, 40, 28, '#fbf0e0');
+			ctx.fillStyle = '#7a4a26';
+			for (const s of [-1, 1]) {
+				for (const [dx, dy] of [
+					[65, 90],
+					[100, 108],
+					[70, 128]
+				]) {
+					ctx.beginPath();
+					ctx.arc(n.x + s * dx, n.y + dy, 7, 0, TAU);
+					ctx.fill();
+				}
+			}
+			blush(ctx, 0.35);
+			philtrum(ctx, '#3b2a22');
+			nose(ctx, '#2b1d16', 80, 54);
+		}
+	},
+	{
+		id: 'cat',
+		label: '고양이',
+		accessory: 'pointy',
+		palette: { main: '#8f8882', inner: '#ffb3c6', trim: '#ffffff', cap: '#a29a93' },
+		eyes: { shape: 'almond', color: '#9dff7a' },
+		mouthRim: '#6d655f',
+		paint(ctx) {
+			base(ctx, '#d3ccc5', '#a29a93');
+			fur(ctx, 'rgba(80, 72, 66, 0.12)', 'rgba(255, 255, 255, 0.14)', 2200);
+			const grey = '#6d655f';
+			// Tabby stripes on the forehead and cheeks
+			stripe(ctx, { x: 512, y: 100 }, { x: 512, y: 235 }, 30, grey);
+			stripe(ctx, { x: 450, y: 110 }, { x: 475, y: 220 }, 24, grey);
+			stripe(ctx, { x: 574, y: 110 }, { x: 549, y: 220 }, 24, grey);
+			for (const y of [360, 470, 580]) {
+				stripe(ctx, { x: 0, y }, { x: 150, y: y + 20 }, 28, grey);
+				stripe(ctx, { x: SIZE, y }, { x: SIZE - 150, y: y + 20 }, 28, grey);
+			}
+			// White muzzle puffs and chin
+			const n = uv(LM.noseTip);
+			ellipse(ctx, n.x - 68, n.y + 90, 105, 80, '#fbf8f4');
+			ellipse(ctx, n.x + 68, n.y + 90, 105, 80, '#fbf8f4');
+			ellipse(ctx, n.x, n.y + 235, 110, 80, '#fbf8f4');
+			blush(ctx, 0.45);
+			whiskers(ctx, 'rgba(255, 255, 255, 0.95)');
+			philtrum(ctx, grey);
+			// Small pink triangle nose
+			ctx.fillStyle = ctx.strokeStyle = '#ff9db0';
+			ctx.lineWidth = 20;
+			ctx.lineJoin = 'round';
+			ctx.beginPath();
+			ctx.moveTo(n.x - 40, n.y - 8);
+			ctx.lineTo(n.x + 40, n.y - 8);
+			ctx.lineTo(n.x, n.y + 36);
+			ctx.closePath();
+			ctx.fill();
+			ctx.stroke();
+			ellipse(ctx, n.x - 12, n.y + 2, 12, 7, 'rgba(255,255,255,0.6)');
 		}
 	},
 	{

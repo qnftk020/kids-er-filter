@@ -2,6 +2,7 @@
 	import { Canvas } from '@threlte/core';
 	import { T } from '@threlte/core';
 	import { WebGLRenderer } from 'three';
+	import AdaptiveQuality from '$lib/components/AdaptiveQuality.svelte';
 	import FaceMask from '$lib/components/FaceMask.svelte';
 	import { THEMED_MASKS } from '$lib/masks';
 	import { eyeLights } from '$lib/eyeLights';
@@ -20,7 +21,12 @@
 </script>
 
 <div class="absolute inset-0 z-10">
-	<Canvas createRenderer={(canvas) => new WebGLRenderer({ canvas, alpha: true, antialias: true })}>
+	<Canvas
+		createRenderer={(canvas) =>
+			new WebGLRenderer({ canvas, alpha: true, antialias: true, stencil: true })}
+	>
+		<AdaptiveQuality />
+
 		<T.PerspectiveCamera makeDefault position={[0, 0, 5]} fov={50} />
 
 		<T.AmbientLight intensity={0.42} color="#ffffff" />
@@ -32,7 +38,7 @@
 		<T.DirectionalLight position={[0, 8, 1]} intensity={1.15} color="#ffffff" />
 
 		<!-- Glow from the masks' eyes (positioned by each FaceMask). -->
-		{#each eyeLights as light}
+		{#each eyeLights as light (light.id)}
 			<T is={light} />
 		{/each}
 

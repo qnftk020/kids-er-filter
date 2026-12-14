@@ -3,6 +3,7 @@
 	import { Pane } from 'tweakpane';
 	import { maskState } from '$lib/runes/maskState.svelte';
 	import { MASKS } from '$lib/masks';
+	import { quality } from '$lib/runes/quality.svelte';
 
 	let paneContainer = $state<HTMLDivElement>();
 
@@ -111,6 +112,8 @@
 				'동그란 귀': 'round',
 				'토끼 귀': 'long',
 				'뾰족 귀': 'pointy',
+				'강아지 귀': 'floppy',
+				'사자 갈기': 'mane',
 				'산타 모자': 'santa'
 			}
 		});
@@ -172,6 +175,21 @@
 		});
 		bindState(render, 'wireframe', { label: 'Wireframe' });
 		bindState(render, 'flatShading', { label: 'Flat shade' });
+
+		// Read-only: what the adaptive quality loop measured and chose (handy on a tablet).
+		const perf = pane.addFolder({ title: '성능', expanded: false }) as unknown as {
+			addBinding(o: object, k: string, opts: Record<string, unknown>): unknown;
+		};
+		perf.addBinding(quality, 'fps', {
+			label: 'FPS',
+			readonly: true,
+			format: (v: number) => v.toFixed(0)
+		});
+		perf.addBinding(quality, 'dpr', {
+			label: '해상도 배율',
+			readonly: true,
+			format: (v: number) => v.toFixed(2)
+		});
 
 		return () => {
 			pane.dispose();

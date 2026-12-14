@@ -4,7 +4,13 @@
 	import * as THREE from 'three';
 	import { maskState } from '$lib/runes/maskState.svelte';
 	import { EYE_L, EYE_R, MASKS, eyeGlowTexture, flareTexture, maskTexture } from '$lib/masks';
-	import { buildAccessory, type Accessory, type AccessoryKind } from '$lib/accessories';
+	import {
+		CAP_LIFT,
+		buildAccessory,
+		buildCap,
+		type Accessory,
+		type AccessoryKind
+	} from '$lib/accessories';
 	import { eyeLights } from '$lib/eyeLights';
 	import type { Track } from '$lib/tracker';
 	import { FACE_MESH_TRIANGULATION } from '../utils/FaceTriangulation';
@@ -60,14 +66,34 @@
 	const accessoryMaterials = {
 		main: new THREE.MeshPhysicalMaterial(),
 		inner: new THREE.MeshPhysicalMaterial(),
-		trim: new THREE.MeshPhysicalMaterial()
+		trim: new THREE.MeshPhysicalMaterial(),
+		cap: new THREE.MeshPhysicalMaterial()
 	};
 	let accessory: Accessory | null = null;
+	// Ears and hats hang from this, so they can move up when the mask has a cap.
+	const mount = new THREE.Group();
+	head.add(mount);
+
+	const cap = buildCap(accessoryMaterials.cap);
+	head.add(cap);
+	// Stencil: the face mask marks its pixels with this child's number, and the cap, ears
+	// and mane are drawn only where that mark is absent, so they never cover the face.
+	for (const role of ['main', 'inner', 'cap'] as const) {
+		const m = accessoryMaterials[role];
+		m.stencilWrite = true; // enables the stencil test; the default ops keep the buffer as is
+		m.stencilFunc = THREE.NotEqualStencilFunc;
+	}
+
+	$effect(() => {
+		const hasCap = !!mask.palette?.cap;
+		cap.visible = hasCap;
+		mount.position.y = hasCap ? CAP_LIFT : 0;
+	});
 
 	$effect(() => {
 		accessory?.dispose();
 		accessory = buildAccessory(accessoryKind, accessoryMaterials);
-		if (accessory) head.add(accessory.group);
+		if (accessory) mount.add(accessory.group);
 	});
 
 	// ---------- glowing eyes ----------
@@ -105,8 +131,21 @@
 		accessory?.dispose();
 		skull.geometry.dispose();
 		skull.material.dispose();
+		cap.geometry.dispose();
 		for (const m of Object.values(accessoryMaterials)) m.dispose();
 		for (const f of flares) f.material.dispose();
+	});
+
+	$effect(() => {
+		if (!mesh || !material) return;
+		const stencilRef = slot + 1; // slot changes when another child leaves
+		mesh.renderOrder = -2; // before the skull and everything that tests its stencil mark
+		material.stencilWrite = true;
+		material.stencilRef = stencilRef;
+		material.stencilFunc = THREE.AlwaysStencilFunc;
+		material.stencilZPass = THREE.ReplaceStencilOp;
+		for (const role of ['main', 'inner', 'cap'] as const)
+			accessoryMaterials[role].stencilRef = stencilRef;
 	});
 
 	$effect(() => {
@@ -146,7 +185,11 @@
 
 			// Ears and hats: the metal mask's own finish, or the painted mask's colors.
 			for (const [role, m] of Object.entries(accessoryMaterials)) {
-				m.color.set(painted ? mask.palette![role as 'main'] : maskState.color);
+				m.color.set(
+					painted
+						? (mask.palette![role as keyof typeof mask.palette] ?? '#ffffff')
+						: maskState.color
+				);
 				m.toneMapped = material.toneMapped;
 				m.metalness = material.metalness;
 				m.roughness = material.roughness;

@@ -35,8 +35,9 @@
 	let loading = $derived(!faceService.modelLoaded || !cameraReady);
 </script>
 
-<div class="relative h-screen w-full overflow-hidden bg-black text-white antialiased">
-	<div class="absolute inset-0 z-0">
+<!-- h-dvh: the visible height, so Safari's toolbars do not push the bottom off screen. -->
+<div class="relative h-dvh w-full overflow-hidden bg-black text-white antialiased">
+	<div class="camera-layer absolute inset-0 z-0 select-none">
 		<Webcam bind:videoElement onCameraReady={handleCameraReady} onError={handleCameraError} />
 		<Scene faces={faceService.faces} {videoElement} {cameraReady} />
 	</div>
@@ -55,3 +56,10 @@
 		<span>Crafted with SvelteKit.</span>
 	</div>
 </div>
+
+<style>
+	/* A long press on a tablet should not open the save-image menu over the camera. */
+	.camera-layer {
+		-webkit-touch-callout: none;
+	}
+</style>

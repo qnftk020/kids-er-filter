@@ -5,6 +5,9 @@ body {
 	padding: 0;
 	overflow: hidden;
 	background-color: #000000;
+	/* No double-tap zoom or overscroll bounce on tablets. */
+	touch-action: manipulation;
+	overscroll-behavior: none;
 	font-family:
 		Pretendard,
 		ui-sans-serif,
