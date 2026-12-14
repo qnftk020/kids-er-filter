@@ -6,9 +6,8 @@
  * Sizes are in face units: 1 = face width, origin between the cheeks, y up,
  * z toward the camera. The forehead top is at about (0, 0.5, 0.45).
  *
- * Parts in the main and inner materials are drawn only outside the face mask on screen
- * (FaceMask sets a stencil test on them), so ears, manes and hoods tuck behind the
- * face's edge. The trim material has no such test: the Santa hat's brim sits in front.
+ * The lion's mane is drawn only outside the face mask on screen (FaceMask sets a stencil
+ * test on it), so it fans out from behind the face's edge.
  */
 import * as THREE from 'three';
 
@@ -205,18 +204,5 @@ export function buildAccessory(kind: AccessoryKind, m: AccessoryMaterials): Acce
 	};
 }
 
-/**
- * Hood over the top and sides of the head, in the mask's color, so no hair or forehead
- * shows between the mask's top edge and the ears. It is a little larger than the
- * invisible skull and is drawn only outside the face mask (see FaceMask's stencil), so
- * it fills in around the mask without ever covering it.
- */
-export function buildCap(material: THREE.Material) {
-	const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32, 0, TAU, 0, 1.45), material);
-	cap.scale.set(0.56, 0.68, 0.62);
-	cap.position.set(0, 0.12, -0.15);
-	return cap;
-}
-
-/** How much higher ears sit when a cap is worn, so they come out of its top. */
-export const CAP_LIFT = 0.07;
+/** How much higher ears sit on a mask that covers the head, so they come out of its top. */
+export const HEAD_LIFT = 0.07;

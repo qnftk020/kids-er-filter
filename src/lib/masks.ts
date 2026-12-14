@@ -9,11 +9,15 @@
  * molded rim so the child's smile shows.
  *
  * To add a mask, write one more entry in MASKS with a paint function.
- * The texture is 1024 × 1024 and the face fills it upright: forehead near the top,
- * chin near the bottom, cheeks at the left and right edges.
+ * Paint in a 1024 × 1024 face area: forehead near the top, chin near the bottom, cheeks
+ * at the left and right edges. The texture has TEXTURE_PAD more pixels on every side
+ * (negative coordinates and beyond 1024): with coversHead, the mesh continues over the
+ * forehead to the crown (headExtension.ts) and shows that margin, so paint the base color
+ * and fur across it, as base() and fur() do.
  */
 import * as THREE from 'three';
 import type { AccessoryKind } from './accessories';
+import { TEXTURE_PAD, TEXTURE_SIZE } from './headExtension';
 import { FACE_MESH_UVS } from './utils/FaceUVs';
 
 type Pt = { x: number; y: number };
@@ -26,12 +30,10 @@ export interface MaskPreset {
 	label: string;
 	/** Ears or hat worn with this mask when the panel's 귀/모자 is set to 자동. */
 	accessory: AccessoryKind;
-	/**
-	 * Colors for the ears/hat of a painted mask (the metal mask uses its own material).
-	 * cap: color of a hood over the top of the head, so no hair shows above the mask;
-	 * the outer color of the mask's base gradient, so the two meet without a seam.
-	 */
-	palette?: { main: string; inner: string; trim: string; cap?: string };
+	/** Colors for the ears/hat of a painted mask. The metal mask uses its own material. */
+	palette?: { main: string; inner: string; trim: string };
+	/** The mask continues over the forehead to the crown, so no hair shows above it. */
+	coversHead?: boolean;
 	/** Glowing eyes: shape and color (the panel can override the color). */
 	eyes: { shape: EyeShape; color: string };
 	/** Color of the molded rim around the mouth opening (painted masks). */
@@ -83,12 +85,13 @@ function outline(ctx: CanvasRenderingContext2D, ids: number[], grow: number) {
 	ctx.closePath();
 }
 
+/** Base color, filling the margin too (see the note at the top). */
 function base(ctx: CanvasRenderingContext2D, inner: string, outer: string) {
 	const g = ctx.createRadialGradient(512, 520, 80, 512, 520, 700);
 	g.addColorStop(0, inner);
 	g.addColorStop(1, outer);
 	ctx.fillStyle = g;
-	ctx.fillRect(0, 0, SIZE, SIZE);
+	ctx.fillRect(-TEXTURE_PAD, -TEXTURE_PAD, TEXTURE_SIZE, TEXTURE_SIZE);
 }
 
 function ellipse(
@@ -131,9 +134,11 @@ function fur(ctx: CanvasRenderingContext2D, dark: string, light: string, count =
 	ctx.lineWidth = 3;
 	let seed = 7;
 	const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-	for (let i = 0; i < count; i++) {
-		const x = rand() * SIZE;
-		const y = rand() * SIZE;
+	// The same density over the margin as over the face.
+	const total = Math.round(count * (TEXTURE_SIZE / SIZE) ** 2);
+	for (let i = 0; i < total; i++) {
+		const x = rand() * TEXTURE_SIZE - TEXTURE_PAD;
+		const y = rand() * TEXTURE_SIZE - TEXTURE_PAD;
 		const a = Math.atan2(y - 560, x - 512) + (rand() - 0.5) * 0.6; // fur grows outward
 		const len = 8 + rand() * 12;
 		ctx.strokeStyle = rand() < 0.5 ? dark : light;
@@ -208,7 +213,8 @@ export const MASKS: MaskPreset[] = [
 		id: 'bear',
 		label: '곰돌이',
 		accessory: 'round',
-		palette: { main: '#9a6538', inner: '#efd5b2', trim: '#efd5b2', cap: '#84502b' },
+		palette: { main: '#9a6538', inner: '#efd5b2', trim: '#efd5b2' },
+		coversHead: true,
 		eyes: { shape: 'round', color: '#ffc864' },
 		mouthRim: '#4a2a15',
 		paint(ctx) {
@@ -231,7 +237,8 @@ export const MASKS: MaskPreset[] = [
 		id: 'panda',
 		label: '판다',
 		accessory: 'round',
-		palette: { main: '#1f1f1f', inner: '#3a3a3a', trim: '#ffffff', cap: '#e3ded4' },
+		palette: { main: '#1f1f1f', inner: '#3a3a3a', trim: '#ffffff' },
+		coversHead: true,
 		eyes: { shape: 'round', color: '#7fe0ff' },
 		mouthRim: '#1f1f1f',
 		paint(ctx) {
@@ -249,7 +256,8 @@ export const MASKS: MaskPreset[] = [
 		id: 'tiger',
 		label: '호랑이',
 		accessory: 'round',
-		palette: { main: '#ef8a2b', inner: '#fff6ea', trim: '#1b1b1b', cap: '#df6a17' },
+		palette: { main: '#ef8a2b', inner: '#fff6ea', trim: '#1b1b1b' },
+		coversHead: true,
 		eyes: { shape: 'almond', color: '#c8ff5a' },
 		mouthRim: '#1b1b1b',
 		paint(ctx) {
@@ -267,10 +275,10 @@ export const MASKS: MaskPreset[] = [
 			stripe(ctx, { x: 594, y: 115 }, { x: 559, y: 215 }, 34, black);
 			// Cheek stripes coming in from the sides
 			for (const y of [300, 420, 540, 660]) {
-				stripe(ctx, { x: 0, y }, { x: 175 - Math.abs(y - 450) * 0.25, y: y + 25 }, 40, black);
+				stripe(ctx, { x: -120, y }, { x: 175 - Math.abs(y - 450) * 0.25, y: y + 25 }, 40, black);
 				stripe(
 					ctx,
-					{ x: SIZE, y },
+					{ x: SIZE + 120, y },
 					{ x: SIZE - 175 + Math.abs(y - 450) * 0.25, y: y + 25 },
 					40,
 					black
@@ -297,7 +305,8 @@ export const MASKS: MaskPreset[] = [
 		id: 'bunny',
 		label: '토끼',
 		accessory: 'long',
-		palette: { main: '#fffafa', inner: '#ffb3c6', trim: '#ffffff', cap: '#f1e2e6' },
+		palette: { main: '#fffafa', inner: '#ffb3c6', trim: '#ffffff' },
+		coversHead: true,
 		eyes: { shape: 'round', color: '#ff8fc0' },
 		mouthRim: '#e07a98',
 		paint(ctx) {
@@ -312,7 +321,8 @@ export const MASKS: MaskPreset[] = [
 		id: 'lion',
 		label: '사자',
 		accessory: 'mane',
-		palette: { main: '#d98a2b', inner: '#a8561a', trim: '#fde8c2', cap: '#c4691b' },
+		palette: { main: '#d98a2b', inner: '#a8561a', trim: '#fde8c2' },
+		coversHead: true,
 		eyes: { shape: 'almond', color: '#ffd23f' },
 		mouthRim: '#5b3420',
 		paint(ctx) {
@@ -362,7 +372,8 @@ export const MASKS: MaskPreset[] = [
 		id: 'puppy',
 		label: '강아지',
 		accessory: 'floppy',
-		palette: { main: '#7a4a26', inner: '#5e361a', trim: '#fbf0e0', cap: '#c98d55' },
+		palette: { main: '#7a4a26', inner: '#5e361a', trim: '#fbf0e0' },
+		coversHead: true,
 		eyes: { shape: 'round', color: '#7cf0d0' },
 		mouthRim: '#5e361a',
 		paint(ctx) {
@@ -403,7 +414,8 @@ export const MASKS: MaskPreset[] = [
 		id: 'cat',
 		label: '고양이',
 		accessory: 'pointy',
-		palette: { main: '#8f8882', inner: '#ffb3c6', trim: '#ffffff', cap: '#a29a93' },
+		palette: { main: '#8f8882', inner: '#ffb3c6', trim: '#ffffff' },
+		coversHead: true,
 		eyes: { shape: 'almond', color: '#9dff7a' },
 		mouthRim: '#6d655f',
 		paint(ctx) {
@@ -415,8 +427,8 @@ export const MASKS: MaskPreset[] = [
 			stripe(ctx, { x: 450, y: 110 }, { x: 475, y: 220 }, 24, grey);
 			stripe(ctx, { x: 574, y: 110 }, { x: 549, y: 220 }, 24, grey);
 			for (const y of [360, 470, 580]) {
-				stripe(ctx, { x: 0, y }, { x: 150, y: y + 20 }, 28, grey);
-				stripe(ctx, { x: SIZE, y }, { x: SIZE - 150, y: y + 20 }, 28, grey);
+				stripe(ctx, { x: -120, y }, { x: 150, y: y + 20 }, 28, grey);
+				stripe(ctx, { x: SIZE + 120, y }, { x: SIZE - 150, y: y + 20 }, 28, grey);
 			}
 			// White muzzle puffs and chin
 			const n = uv(LM.noseTip);
@@ -496,15 +508,23 @@ export const THEMED_MASKS = MASKS.filter((m) => m.paint);
 
 const textures = new Map<string, THREE.CanvasTexture>();
 
+/** A texture canvas with the margin around the face area; (0, 0) is the face area's corner. */
+function faceCanvas() {
+	const canvas = document.createElement('canvas');
+	canvas.width = canvas.height = TEXTURE_SIZE;
+	const ctx = canvas.getContext('2d')!;
+	ctx.translate(TEXTURE_PAD, TEXTURE_PAD);
+	return ctx;
+}
+
 /** The painted texture for a mask (made once, shared by every child wearing it). */
 export function maskTexture(id: string): THREE.Texture | null {
 	const preset = MASKS.find((m) => m.id === id);
 	if (!preset?.paint) return null;
 	let texture = textures.get(id);
 	if (!texture) {
-		const canvas = document.createElement('canvas');
-		canvas.width = canvas.height = SIZE;
-		const ctx = canvas.getContext('2d')!;
+		const ctx = faceCanvas();
+		const canvas = ctx.canvas;
 		preset.paint(ctx);
 		// A soft dark visor behind each eye so the glowing slits stand out on any color.
 		for (const ids of [EYE_L, EYE_R]) {
@@ -544,11 +564,10 @@ const eyeGlows = new Map<EyeShape, THREE.CanvasTexture>();
 export function eyeGlowTexture(shape: EyeShape): THREE.Texture {
 	const cached = eyeGlows.get(shape);
 	if (cached) return cached;
-	const canvas = document.createElement('canvas');
-	canvas.width = canvas.height = SIZE;
-	const ctx = canvas.getContext('2d')!;
+	const ctx = faceCanvas();
+	const canvas = ctx.canvas;
 	ctx.fillStyle = '#000';
-	ctx.fillRect(0, 0, SIZE, SIZE);
+	ctx.fillRect(-TEXTURE_PAD, -TEXTURE_PAD, TEXTURE_SIZE, TEXTURE_SIZE);
 
 	for (const [outerId, innerId] of [
 		[33, 133],

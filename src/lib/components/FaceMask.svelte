@@ -4,17 +4,19 @@
 	import * as THREE from 'three';
 	import { maskState } from '$lib/runes/maskState.svelte';
 	import { EYE_L, EYE_R, MASKS, eyeGlowTexture, flareTexture, maskTexture } from '$lib/masks';
-	import {
-		CAP_LIFT,
-		buildAccessory,
-		buildCap,
-		type Accessory,
-		type AccessoryKind
-	} from '$lib/accessories';
+	import { HEAD_LIFT, buildAccessory, type Accessory, type AccessoryKind } from '$lib/accessories';
 	import { eyeLights } from '$lib/eyeLights';
 	import type { Track } from '$lib/tracker';
+	import {
+		EXTENSION_INDICES,
+		EXTENSION_OFFSETS,
+		FACE_VERTICES,
+		MESH_UVS,
+		RIM,
+		RINGS,
+		TOTAL_VERTICES
+	} from '$lib/headExtension';
 	import { FACE_MESH_TRIANGULATION } from '../utils/FaceTriangulation';
-	import { FACE_MESH_UVS } from '../utils/FaceUVs';
 
 	let { track, videoElement, preset, slot } = $props<{
 		/** One child's face; its points are updated in place every frame. */
@@ -32,10 +34,12 @@
 	let geometry = $state<THREE.BufferGeometry>();
 	let material = $state<THREE.MeshPhysicalMaterial>();
 
-	const vertexCount = 468;
-	const indices = new Uint16Array(FACE_MESH_TRIANGULATION);
+	// The face mesh, then the extension over the forehead to the crown (headExtension.ts),
+	// which is drawn only for masks that cover the head.
+	const vertexCount = TOTAL_VERTICES;
+	const indices = new Uint16Array([...FACE_MESH_TRIANGULATION, ...EXTENSION_INDICES]);
 	const positions = new Float32Array(vertexCount * 3);
-	const uvs = FACE_MESH_UVS;
+	const uvs = MESH_UVS;
 
 	const MATERIAL_SIDE: Record<string, THREE.Side> = {
 		front: THREE.FrontSide,
@@ -66,28 +70,29 @@
 	const accessoryMaterials = {
 		main: new THREE.MeshPhysicalMaterial(),
 		inner: new THREE.MeshPhysicalMaterial(),
-		trim: new THREE.MeshPhysicalMaterial(),
-		cap: new THREE.MeshPhysicalMaterial()
+		trim: new THREE.MeshPhysicalMaterial()
 	};
 	let accessory: Accessory | null = null;
-	// Ears and hats hang from this, so they can move up when the mask has a cap.
+	// Ears and hats hang from this, so they can sit higher on a mask that covers the head.
 	const mount = new THREE.Group();
 	head.add(mount);
 
-	const cap = buildCap(accessoryMaterials.cap);
-	head.add(cap);
-	// Stencil: the face mask marks its pixels with this child's number, and the cap, ears
-	// and mane are drawn only where that mark is absent, so they never cover the face.
-	for (const role of ['main', 'inner', 'cap'] as const) {
-		const m = accessoryMaterials[role];
-		m.stencilWrite = true; // enables the stencil test; the default ops keep the buffer as is
-		m.stencilFunc = THREE.NotEqualStencilFunc;
-	}
+	const coversHead = $derived(!!mask.coversHead && !!maskTexture(preset));
 
 	$effect(() => {
-		const hasCap = !!mask.palette?.cap;
-		cap.visible = hasCap;
-		mount.position.y = hasCap ? CAP_LIFT : 0;
+		mount.position.y = coversHead ? HEAD_LIFT : 0;
+		geometry?.setDrawRange(0, coversHead ? indices.length : FACE_MESH_TRIANGULATION.length);
+	});
+
+	// Stencil: the face mask marks its pixels with this child's number, and the lion's
+	// mane is drawn only where that mark is absent, so it fans out from behind the face.
+	$effect(() => {
+		const mane = accessoryKind === 'mane';
+		for (const role of ['main', 'inner'] as const) {
+			const m = accessoryMaterials[role];
+			m.stencilWrite = mane; // enables the stencil test; the default ops keep the buffer as is
+			m.stencilFunc = mane ? THREE.NotEqualStencilFunc : THREE.AlwaysStencilFunc;
+		}
 	});
 
 	$effect(() => {
@@ -131,7 +136,6 @@
 		accessory?.dispose();
 		skull.geometry.dispose();
 		skull.material.dispose();
-		cap.geometry.dispose();
 		for (const m of Object.values(accessoryMaterials)) m.dispose();
 		for (const f of flares) f.material.dispose();
 	});
@@ -144,8 +148,7 @@
 		material.stencilRef = stencilRef;
 		material.stencilFunc = THREE.AlwaysStencilFunc;
 		material.stencilZPass = THREE.ReplaceStencilOp;
-		for (const role of ['main', 'inner', 'cap'] as const)
-			accessoryMaterials[role].stencilRef = stencilRef;
+		for (const role of ['main', 'inner'] as const) accessoryMaterials[role].stencilRef = stencilRef;
 	});
 
 	$effect(() => {
@@ -263,7 +266,7 @@
 		const maskScale = maskState.scale;
 		const depthScale = maskState.depthScale;
 
-		for (let i = 0; i < vertexCount; i++) {
+		for (let i = 0; i < FACE_VERTICES; i++) {
 			const lx = points[i * 3];
 			const ly = points[i * 3 + 1];
 			const lz = points[i * 3 + 2];
@@ -278,10 +281,6 @@
 			posAttribute.setXYZ(i, x, y, z);
 		}
 
-		posAttribute.needsUpdate = true;
-		geometry.computeVertexNormals();
-		geometry.computeBoundingSphere();
-
 		// Head pose from the mask's own points. The scene is mirrored, so the child's
 		// right cheek (234) is on the screen's right.
 		const pos = posAttribute as THREE.BufferAttribute;
@@ -295,6 +294,27 @@
 		head.position.addVectors(left, right).multiplyScalar(0.5);
 		head.quaternion.setFromRotationMatrix(basis.makeBasis(axisX, axisY, axisZ));
 		head.scale.setScalar(faceSize);
+
+		// Over the forehead to the crown: fixed steps from each tracked rim point, turned
+		// with the head. Masks that don't cover the head fold it onto the rim, where its
+		// zero-area triangles leave the face's normals untouched.
+		for (let k = 1; k <= RINGS; k++) {
+			for (let j = 0; j < RIM.length; j++) {
+				const e = (k - 1) * RIM.length + j;
+				v.fromBufferAttribute(pos, RIM[j]);
+				if (coversHead) {
+					// Offsets have x toward 454, the screen's left: the opposite of axisX.
+					v.addScaledVector(axisX, -EXTENSION_OFFSETS[e * 3] * faceSize)
+						.addScaledVector(axisY, EXTENSION_OFFSETS[e * 3 + 1] * faceSize)
+						.addScaledVector(axisZ, EXTENSION_OFFSETS[e * 3 + 2] * faceSize);
+				}
+				pos.setXYZ(FACE_VERTICES + e, v.x, v.y, v.z);
+			}
+		}
+
+		posAttribute.needsUpdate = true;
+		geometry.computeVertexNormals();
+		geometry.computeBoundingSphere();
 
 		const time = performance.now() / 1000;
 		accessory?.update?.(time);
