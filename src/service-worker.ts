@@ -17,18 +17,20 @@ const CACHE = `kids-er-${version}`;
 // the first time the browser asks for it.
 const PRECACHE = [
 	...build,
-	...prerendered,
 	...files.filter(
 		(f) => !f.includes('/.') && (f.includes('/models/') || !f.includes('/mediapipe/'))
 	)
 ];
 const LAZY = [`${base}/mediapipe/`, `${base}/models/`];
+// The page itself is never served from the cache while online, or a new deploy would
+// only show up after a second reload.
+const PAGES = prerendered;
 
 sw.addEventListener('install', (event) => {
 	event.waitUntil(
 		caches
 			.open(CACHE)
-			.then((cache) => cache.addAll(PRECACHE))
+			.then((cache) => cache.addAll([...PRECACHE, ...PAGES]))
 			.then(() => sw.skipWaiting())
 	);
 });
@@ -49,7 +51,25 @@ sw.addEventListener('fetch', (event) => {
 	if (url.origin !== sw.location.origin) return;
 
 	const path = url.pathname;
-	if (PRECACHE.includes(path) || LAZY.some((p) => path.startsWith(p))) {
+	if (request.mode === 'navigate' || PAGES.includes(path)) {
+		// The page: the network first so a new deploy shows up, the cached copy offline.
+		event.respondWith(
+			fetch(request)
+				.then((res) => {
+					if (res.status === 200) {
+						const copy = res.clone();
+						caches.open(CACHE).then((cache) => cache.put(request, copy));
+					}
+					return res;
+				})
+				.catch(async () => {
+					const cache = await caches.open(CACHE);
+					return (
+						(await cache.match(request)) ?? (await cache.match(`${base}/`)) ?? Response.error()
+					);
+				})
+		);
+	} else if (PRECACHE.includes(path) || LAZY.some((p) => path.startsWith(p))) {
 		// Fixed files: the cache first, the network once.
 		event.respondWith(
 			caches.open(CACHE).then(async (cache) => {
@@ -58,14 +78,6 @@ sw.addEventListener('fetch', (event) => {
 				const res = await fetch(request);
 				if (res.status === 200) cache.put(request, res.clone());
 				return res;
-			})
-		);
-	} else if (request.mode === 'navigate') {
-		// The page: the network first so a new deploy shows up, the cached copy offline.
-		event.respondWith(
-			fetch(request).catch(async () => {
-				const cache = await caches.open(CACHE);
-				return (await cache.match(request)) ?? (await cache.match(`${base}/`)) ?? Response.error();
 			})
 		);
 	}

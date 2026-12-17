@@ -21,7 +21,7 @@ export const RIM = [
 ];
 
 /** RIM on the canonical face (canonical_face_model.obj), in face units; x toward 454. */
-const RIM_CANONICAL = [
+export const RIM_CANONICAL = [
 	[-0.5, 0.0, 0.0],
 	[-0.505, 0.11, 0.028],
 	[-0.493, 0.224, 0.094],

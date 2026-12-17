@@ -13,6 +13,7 @@
 		FACE_VERTICES,
 		MESH_UVS,
 		RIM,
+		RIM_CANONICAL,
 		RINGS,
 		TOTAL_VERTICES
 	} from '$lib/headExtension';
@@ -219,6 +220,7 @@
 	const axisZ = new THREE.Vector3();
 	const basis = new THREE.Matrix4();
 	const eye = new THREE.Vector3();
+	const drift = new THREE.Vector3();
 
 	function averageOf(pos: THREE.BufferAttribute, ids: number[], out: THREE.Vector3) {
 		out.set(0, 0, 0);
@@ -296,17 +298,28 @@
 		head.scale.setScalar(faceSize);
 
 		// Over the forehead to the crown: fixed steps from each tracked rim point, turned
-		// with the head. Masks that don't cover the head fold it onto the rim, where its
-		// zero-area triangles leave the face's normals untouched.
-		for (let k = 1; k <= RINGS; k++) {
-			for (let j = 0; j < RIM.length; j++) {
+		// with the head. The tracked rim differs a little from the canonical one; that
+		// difference fades out ring by ring, so the strips start exactly on the real face
+		// edge and all meet in one crown point. Masks that don't cover the head fold it
+		// onto the rim, where its zero-area triangles leave the face's normals untouched.
+		for (let j = 0; j < RIM.length; j++) {
+			const rim = RIM_CANONICAL[j];
+			// How far the tracked rim point sits from where the canonical face puts it.
+			// Offsets have x toward 454, the screen's left: the opposite of axisX.
+			drift
+				.fromBufferAttribute(pos, RIM[j])
+				.sub(head.position)
+				.addScaledVector(axisX, rim[0] * faceSize)
+				.addScaledVector(axisY, -rim[1] * faceSize)
+				.addScaledVector(axisZ, -rim[2] * faceSize);
+			for (let k = 1; k <= RINGS; k++) {
 				const e = (k - 1) * RIM.length + j;
 				v.fromBufferAttribute(pos, RIM[j]);
 				if (coversHead) {
-					// Offsets have x toward 454, the screen's left: the opposite of axisX.
 					v.addScaledVector(axisX, -EXTENSION_OFFSETS[e * 3] * faceSize)
 						.addScaledVector(axisY, EXTENSION_OFFSETS[e * 3 + 1] * faceSize)
-						.addScaledVector(axisZ, EXTENSION_OFFSETS[e * 3 + 2] * faceSize);
+						.addScaledVector(axisZ, EXTENSION_OFFSETS[e * 3 + 2] * faceSize)
+						.addScaledVector(drift, -k / RINGS);
 				}
 				pos.setXYZ(FACE_VERTICES + e, v.x, v.y, v.z);
 			}
@@ -314,6 +327,14 @@
 
 		posAttribute.needsUpdate = true;
 		geometry.computeVertexNormals();
+		if (coversHead) {
+			// Every strip meets at the crown in its own copy of the same point; give them one
+			// normal, the head's up, so the top shades as one smooth surface without a crease.
+			const normals = geometry.attributes.normal as THREE.BufferAttribute;
+			for (let j = 0; j < RIM.length; j++) {
+				normals.setXYZ(FACE_VERTICES + (RINGS - 1) * RIM.length + j, axisY.x, axisY.y, axisY.z);
+			}
+		}
 		geometry.computeBoundingSphere();
 
 		const time = performance.now() / 1000;
